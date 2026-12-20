@@ -164,9 +164,47 @@ def populate_aggregate(directory: Path) -> None:
     create_agentscope(directory)
 
 
+def check_metadata_layout(root: Path) -> None:
+    for case in ("split", "nested", "stale", "extra", "misplaced"):
+        directory = root / case
+        directory.mkdir()
+        runtime = create_runtime(directory, "linux", "x86_64")
+        agentscope = create_agentscope(directory)
+        path = agentscope if case in ("nested", "stale") else runtime
+        with zipfile.ZipFile(path) as archive:
+            members = [(info, archive.read(info)) for info in archive.infolist()]
+        with zipfile.ZipFile(path, "w") as archive:
+            for info, payload in members:
+                if case == "split" and info.filename.endswith("/WHEEL"):
+                    info.filename = "other-1.0.dist-info/WHEEL"
+                elif case == "misplaced" and info.filename.endswith("/WHEEL"):
+                    info.filename = info.filename.replace(
+                        "/WHEEL", "/other.dist-info/WHEEL"
+                    )
+                elif case == "nested" and ".dist-info/" in info.filename:
+                    info.filename = "nested/" + info.filename
+                elif case == "stale":
+                    info.filename = info.filename.replace(VERSION, "1.2.2")
+                archive.writestr(info, payload)
+            if case == "extra":
+                add_member(archive, "other-1.0.dist-info/RECORD", b"")
+        run_verifier(
+            directory,
+            "--layout",
+            "flat",
+            "--os",
+            "linux",
+            "--arch",
+            "x86_64",
+            expect_success=False,
+            expect_error=".dist-info",
+        )
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
+        check_metadata_layout(root)
         for os_name, architecture in PLATFORMS:
             flat = root / f"flat-{os_name}-{architecture}"
             flat.mkdir()

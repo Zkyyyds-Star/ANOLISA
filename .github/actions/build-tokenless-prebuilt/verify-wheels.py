@@ -129,9 +129,20 @@ def single_member(archive: zipfile.ZipFile, suffix: str) -> str:
     return matches[0]
 
 
-def wheel_headers(archive: zipfile.ZipFile) -> tuple[object, object]:
+def wheel_headers(
+    archive: zipfile.ZipFile, distribution: str, version: str
+) -> tuple[object, object]:
+    # Installers discover one top-level metadata directory for the whole wheel.
+    expected = f"{distribution}-{version}.dist-info"
+    roots = {name.partition("/")[0] for name in archive.namelist()}
+    if {root for root in roots if root.endswith(".dist-info")} != {expected}:
+        fail(
+            f"wheel must contain exactly one top-level .dist-info directory: {expected}"
+        )
     metadata_path = single_member(archive, ".dist-info/METADATA")
     wheel_path = single_member(archive, ".dist-info/WHEEL")
+    if metadata_path != f"{expected}/METADATA" or wheel_path != f"{expected}/WHEEL":
+        fail(f"wheel must contain METADATA and WHEEL directly under {expected}")
     parser = BytesParser(policy=default)
     metadata = parser.parsebytes(archive.read(metadata_path))
     wheel = parser.parsebytes(archive.read(wheel_path))
@@ -215,7 +226,7 @@ def verify_runtime(path: Path, version: str, executable: str) -> NativeTarget:
         corrupt = archive.testzip()
         if corrupt is not None:
             fail(f"{path.name} has a corrupt ZIP member: {corrupt}")
-        metadata, wheel = wheel_headers(archive)
+        metadata, wheel = wheel_headers(archive, distribution, version)
         if normalize_name(metadata.get("Name", "")) != RUNTIME_NAME:
             fail(f"{path.name} has the wrong METADATA Name")
         if metadata.get("Version") != version:
@@ -277,7 +288,7 @@ def verify_agentscope(path: Path, version: str) -> None:
         corrupt = archive.testzip()
         if corrupt is not None:
             fail(f"{path.name} has a corrupt ZIP member: {corrupt}")
-        metadata, wheel = wheel_headers(archive)
+        metadata, wheel = wheel_headers(archive, distribution, version)
         if normalize_name(metadata.get("Name", "")) != AGENTSCOPE_NAME:
             fail(f"{path.name} has the wrong METADATA Name")
         if metadata.get("Version") != version:
