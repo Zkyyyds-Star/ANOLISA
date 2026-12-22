@@ -143,7 +143,13 @@ python3 /home/ecs-user/.copilot-shell/skills/install-openclaw/scripts/install_op
 
 ## Verify
 
-The script prints useful checks. Prefer:
+Copy the full commands printed under `Useful checks` into a POSIX shell. After
+gateway setup, the agent, health, status and channel checks use the selected
+config and `--gateway-port` (default `18789`). Each check ignores
+`OPENCLAW_GATEWAY_URL` in a subshell so your shell keeps its original settings.
+With `--skip-gateway`, the checks leave the gateway endpoint unchanged.
+
+These shorter commands assume the shell already targets the same config and gateway.
 
 ```bash
 openclaw models list

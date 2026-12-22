@@ -2255,17 +2255,29 @@ def print_summary(metadata, args):
     config_path = openclaw_env(args, base={})[CONFIG_ENV_VAR]
     default_path = str(expand_config_path(DEFAULT_CONFIG_PATH).absolute())
     inherited_path = os.environ.get(CONFIG_ENV_VAR)
+    config_override = f"{CONFIG_ENV_VAR}={shlex.quote(config_path)} "
     prefix = ""
     if config_path != default_path or (inherited_path and inherited_path != config_path):
-        prefix = f"{CONFIG_ENV_VAR}={shlex.quote(config_path)} "
+        prefix = config_override
+
+    def print_gateway_check(command: str) -> None:
+        if args.skip_gateway:
+            print(f"  {prefix}{command}")
+            return
+        # Match gateway_check_env even in a different shell. A URL overrides
+        # the port, so unset it only in the copied command's subshell.
+        print(
+            f"  (unset OPENCLAW_GATEWAY_URL && OPENCLAW_GATEWAY_PORT={args.gateway_port} "
+            f"{config_override}{command})"
+        )
 
     print("\nUseful checks:")
-    if prefix:
+    if prefix or not args.skip_gateway:
         print("  # POSIX shell examples using the selected config.")
     print(f"  {prefix}openclaw models list")
-    print(f'  {prefix}openclaw agent --message "hello" --agent main')
-    print(f"  {prefix}openclaw gateway health")
-    print(f"  {prefix}openclaw status")
+    print_gateway_check('openclaw agent --message "hello" --agent main')
+    print_gateway_check("openclaw gateway health")
+    print_gateway_check("openclaw status")
     print("  # If agent output says EMBEDDED FALLBACK, rerun the installer or fix gateway.")
     print("\nFirst real task tip:")
     print(f"  {prefix}openclaw onboard --skip-bootstrap")
@@ -2278,7 +2290,7 @@ def print_summary(metadata, args):
         "under the OpenClaw workspace."
     )
     if args.dingtalk_client_id and args.dingtalk_client_secret:
-        print(f"  {prefix}openclaw channels status --probe")
+        print_gateway_check("openclaw channels status --probe")
 
 
 def parse_args():

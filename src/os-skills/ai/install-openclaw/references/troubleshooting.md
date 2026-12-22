@@ -39,6 +39,10 @@ proxy settings to the package manager and the selected registry to npm.
 If sudo rejects the request, ask your administrator to check the policy for
 the listed environment variables.
 
+If you chose a different gateway port or your shell points to another gateway,
+use the full commands from the installer's `Useful checks` section for the
+gateway checks below.
+
 ```bash
 openclaw --version
 openclaw models list
