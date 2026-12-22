@@ -293,6 +293,7 @@ def _run_batch(
     model_config = get_model_config(cfg)
     ua_config = get_user_agent_config(cfg)
     require_valid_config(config_path, judge_config, model_config)
+    skip_cleanup_dirs = cfg.get("runner", {}).get("skip_cleanup_agent_dirs", False)
 
     ordered_task_ids = list(task_meta.keys())
     yaml_to_task_id = dict(zip(task_yamls_unique, ordered_task_ids))
@@ -512,7 +513,8 @@ def _run_batch(
         if si:
             try:
                 cleanup_parallel_workers(
-                    OPENCLAW_CONFIG, si, skip_dirs=False)
+                    OPENCLAW_CONFIG, si, skip_dirs=skip_cleanup_dirs
+                )
                 log("[atexit-cleanup] cleanup_parallel_workers succeeded")
             except Exception as e:
                 log(f"[atexit-cleanup] cleanup_parallel_workers failed: {e}")
@@ -768,9 +770,6 @@ def _run_batch(
             result = _execute_one(task_yaml, task_dir, trial, task_slots)
             results.append(result)
         return results
-
-    # ── Chunk loop ────────────────────────────────────────────────────────
-    skip_cleanup_dirs = cfg.get("runner", {}).get("skip_cleanup_agent_dirs", False)
 
     # ── Layer 3: background orphan sweep (best-effort safety net) ─────────
     # Periodically reap claweval- tagged openclaw processes that have been

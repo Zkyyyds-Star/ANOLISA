@@ -1158,8 +1158,9 @@ def test_interrupted_batch_keeps_drained_grades_for_resume(
     assert executed == [("T001", trial) for trial in retry]
 
 
+@pytest.mark.parametrize("keep_dirs", [False, True])
 def test_run_batch_persists_incremental_checkpoint_after_chunk_before_crash(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, keep_dirs: bool
 ) -> None:
     exit_hooks = []
     monkeypatch.setattr(
@@ -1192,9 +1193,11 @@ def test_run_batch_persists_incremental_checkpoint_after_chunk_before_crash(
     )
 
     cleaned = []
+    cleanup_flags: list[bool] = []
 
-    def record_cleanup(_config, setup, **_kwargs):
+    def record_cleanup(_config: str, setup: dict, *, skip_dirs: bool) -> None:
         cleaned.extend(slot["task_id"] for slot in setup["task_slots"].values())
+        cleanup_flags.append(skip_dirs)
 
     monkeypatch.setattr(batch_runner, "cleanup_parallel_workers", record_cleanup)
     restart_calls = {"count": 0}
@@ -1208,6 +1211,12 @@ def test_run_batch_persists_incremental_checkpoint_after_chunk_before_crash(
     monkeypatch.setattr(batch_runner, "restart_gateway", flaky_restart)
 
     args = _make_batch_args(tasks_root, trials=1)
+    if keep_dirs:
+        config = tmp_path / "config.yaml"
+        config.write_text(
+            "runner:\n  skip_cleanup_agent_dirs: true\n", encoding="utf-8"
+        )
+        args.config = str(config)
     with pytest.raises(SystemExit) as exc:
         batch_runner.run_batch(
             args,
@@ -1220,6 +1229,7 @@ def test_run_batch_persists_incremental_checkpoint_after_chunk_before_crash(
     assert executed == [("T001_first", 1)]
 
     assert cleaned == ["T001_first", "T002_second"]
+    assert cleanup_flags == [keep_dirs, keep_dirs]
     assert not exit_hooks
     assert sweep_threads() == original_sweeps
 

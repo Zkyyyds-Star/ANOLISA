@@ -188,6 +188,11 @@ the same `--timeout` values and use the same default.
 
 ## Output
 
+To inspect agent directories after a failure, set `skip_cleanup_agent_dirs: true`
+under `runner` in the YAML file passed to `--config`. Both `run` and `batch`
+honor this setting during normal and emergency cleanup. Copy any session files
+you need before the next trial, which can clear previous sessions.
+
 If conversion fails or you interrupt it after a single `ce-runner run` task
 finishes, the runner prints the path to the original session JSONL. Copy it
 before running the task again. You can inspect the answer or retry conversion

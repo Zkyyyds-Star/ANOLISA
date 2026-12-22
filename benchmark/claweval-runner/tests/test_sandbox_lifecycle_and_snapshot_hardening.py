@@ -675,9 +675,11 @@ def test_run_single_phase1_error_respects_skip_cleanup_dirs_and_dynamic_config(
     assert len(cleanup_calls) == 1
 
 
+@pytest.mark.parametrize("keep_dirs", [False, True])
 def test_run_single_emergency_cleanup_reaps_mcp_bridges_and_uses_dynamic_config(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    keep_dirs: bool,
 ) -> None:
     from ce_runner import run_task
 
@@ -723,6 +725,12 @@ def test_run_single_emergency_cleanup_reaps_mcp_bridges_and_uses_dynamic_config(
         sandbox_image=None,
         trace_prefix="test",
     )
+    if keep_dirs:
+        config = tmp_path / "config.yaml"
+        config.write_text(
+            "runner:\n  skip_cleanup_agent_dirs: true\n", encoding="utf-8"
+        )
+        args.config = str(config)
     with pytest.raises(KeyboardInterrupt, match="abort mid-run"):
         run_task.run_single(args)
 
@@ -731,5 +739,8 @@ def test_run_single_emergency_cleanup_reaps_mcp_bridges_and_uses_dynamic_config(
     assert events == [
         ("cleanup_mock_services", None),
         ("kill_mcp_bridges", str(task_yaml.resolve())),
-        ("cleanup_config", {"config_path": dynamic_openclaw_cfg, "skip_dirs": False}),
+        (
+            "cleanup_config",
+            {"config_path": dynamic_openclaw_cfg, "skip_dirs": keep_dirs},
+        ),
     ]
