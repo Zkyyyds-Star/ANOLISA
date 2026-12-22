@@ -18,6 +18,7 @@ import json
 import logging
 from collections import Counter
 from collections.abc import Iterator
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -83,7 +84,7 @@ def _extract_model_value(trace_data: dict[str, Any]) -> str:
     return ";".join(step_models)
 
 
-def _iter_trace_files(trace_root: str | Path) -> Iterator[tuple[str, Path]]:
+def _iter_trace_files(trace_root: str | Path) -> Iterator[tuple[Path, Path]]:
     """Yield trace JSON files under <trace_root>/<instance_id>/trace*.json."""
     root = Path(trace_root)
     if not root.exists():
@@ -91,22 +92,22 @@ def _iter_trace_files(trace_root: str | Path) -> Iterator[tuple[str, Path]]:
 
     for instance_dir in sorted(path for path in root.iterdir() if path.is_dir()):
         for trace_file in sorted(instance_dir.glob("trace*.json")):
-            yield instance_dir.name, trace_file
+            yield instance_dir, trace_file
 
 
-def _iter_selected_trace_files(trace_files: list[Path]) -> Iterator[tuple[str, Path]]:
+def _iter_selected_trace_files(trace_files: list[Path]) -> Iterator[tuple[Path, Path]]:
     """Count a selected path once per instance, even across overlapping selections."""
     seen: set[tuple[str, Path]] = set()
     for trace_file in sorted(trace_files):
-        instance_id = trace_file.absolute().parent.name
-        key = (instance_id, trace_file.resolve())
+        directory = trace_file.absolute().parent
+        key = (directory.name, trace_file.resolve())
         if key in seen:
             continue
         seen.add(key)
-        yield instance_id, trace_file
+        yield directory, trace_file
 
 
-def _trace_instance_id(directory: str, trace: dict[str, Any]) -> str:
+def _trace_instance_id(directory: Path, trace: dict[str, Any]) -> str:
     # The recorder can put distinct cases in the same sanitized directory.
     # Keep directory grouping for imported traces and manually renamed cases.
     issue_id = trace.get("issue_id")
@@ -115,10 +116,17 @@ def _trace_instance_id(directory: str, trace: dict[str, Any]) -> str:
         and isinstance(issue_id, str)
         and issue_id.isprintable()
         and issue_id.strip(" .")
-        and sanitize_path_component(issue_id) == directory
     ):
-        return issue_id
-    return directory
+        recorded = sanitize_path_component(issue_id)
+        if recorded == directory.name:
+            return issue_id
+        # A rescan sees only one spelling on case-insensitive filesystems.
+        # A case-only rename on a case-sensitive filesystem must still win.
+        if directory.name.isascii() and recorded.lower() == directory.name.lower():
+            with suppress(OSError):
+                if directory.samefile(directory.with_name(recorded)):
+                    return issue_id
+    return directory.name
 
 
 def _json_counter_value(value: Any) -> str:

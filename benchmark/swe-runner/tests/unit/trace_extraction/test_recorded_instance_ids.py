@@ -26,7 +26,13 @@ from swe_runner.trace_extraction import TraceCollectionPlan, analyze_trace_files
 
 @pytest.mark.parametrize("scan", [False, True])
 def test_recorded_instances_sharing_a_directory_keep_their_own_metrics(tmp_path: Path, scan: bool) -> None:
-    cases = {"lib+v1": ("first", 11), "lib_v1": ("second", 31), "项目甲": ("third", 4), "项目乙": ("fourth", 8)}
+    cases = {
+        "lib+v1": ("first", 11),
+        "lib_v1": ("second", 31),
+        "项目甲": ("third", 4),
+        "项目乙": ("fourth", 8),
+        "LIB=v1": ("fifth", 21),
+    }
     metadata = tmp_path / "run_metadata.json"
     sessions = {name: sid for name, (sid, _) in cases.items()}
     metadata.write_text(json.dumps({"started_at_ns": 1, "ended_at_ns": 2, "session_ids": sessions}), encoding="utf-8")
@@ -42,8 +48,8 @@ def test_recorded_instances_sharing_a_directory_keep_their_own_metrics(tmp_path:
 
     root = tmp_path / "traces"
     files = TraceCollectionPlan.resolve(run_metadata_path=metadata).collect(root)
-    assert files is not None and len(files) == 4
-    assert {path.parent.name for path in files} == {"lib_v1", "___"}
+    assert files is not None and len(files) == len(cases)
+    assert {path.parent.name for path in files} == {"lib_v1", "LIB_v1", "___"}
     selected = None if scan else files
     traces, summary = analyze_trace_files(root, trace_files=selected, include_metrics=True)
     assert {row["instance_id"]: row["task_id"] for row in traces} == sessions
@@ -61,6 +67,27 @@ def test_recorded_instances_sharing_a_directory_keep_their_own_metrics(tmp_path:
         exported[path.name] = row[0]
     assert exported["lib_v1.csv"] == "lib_v1"
     assert set(exported.values()) == set(cases)
+
+
+@pytest.mark.parametrize("same_directory", [True, False, None])
+def test_case_variants_require_directory_identity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, same_directory: bool | None
+) -> None:
+    directory = tmp_path / "Lib_v1"
+    directory.mkdir()
+    data = {"source": "openclaw-jsonl", "issue_id": "lib+v1"}
+    (directory / "trace1.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def samefile(path: Path, other: Path) -> bool:
+        assert (path.name, other.name) == ("Lib_v1", "lib_v1")
+        if same_directory is None:
+            raise FileNotFoundError(other)
+        return same_directory
+
+    monkeypatch.setattr(Path, "samefile", samefile)
+    traces, summary = analyze_trace_files(tmp_path)
+    expected = "lib+v1" if same_directory else "Lib_v1"
+    assert traces[0]["instance_id"] == summary[0]["instance_id"] == expected
 
 
 @pytest.mark.parametrize(

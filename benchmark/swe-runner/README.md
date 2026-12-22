@@ -500,8 +500,10 @@ the recorder across concurrent writers so they share the same reservation protoc
 
 OpenClaw JSONL traces can share a directory when their original instance IDs
 map to the same directory name. Analysis uses the recorded `issue_id` when it
-maps back to that directory. Older traces without this information and traces
-moved to a differently named directory keep the directory name as their ID.
+maps back to that directory. On a rescan, names that differ only in case
+match only if the filesystem resolves them to the same directory. Older traces
+without this information and traces moved to a differently named directory
+keep the directory name as their ID.
 
 Each instance has a CSV under `trace_details/`. If instance IDs map to the
 same filename, the exporter gives the unchanged ID priority and adds a
