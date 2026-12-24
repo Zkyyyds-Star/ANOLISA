@@ -286,6 +286,7 @@ def _check_batch_artifacts(
     ok = True
     results = run_dir / "batch_results.json"
     task_count = None
+    certain_passes = certain_failures = 0
     try:
         data = json.loads(results.read_text(encoding="utf-8"))
         if not isinstance(data, list) or not all(isinstance(row, dict) for row in data):
@@ -323,6 +324,13 @@ def _check_batch_artifacts(
                 numbers.add(number)
             if not native and numbers and len(numbers) != trials:
                 raise ValueError(f"{task_id}: incomplete trial numbering")
+
+            # All trials must pass. Unnumbered native successes may omit the
+            # verdict, and extra tasks outside the selection remain unknown.
+            if any(t.get("error") or t.get("passed") is False for t in entries):
+                certain_failures += 1
+            elif all(t.get("passed") is True for t in entries):
+                certain_passes += 1
         print(f"   ✅ {results.name}: {len(task_ids)} 个预期任务，trials={trials}")
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"   ❌ {results}: {error}")
@@ -339,6 +347,8 @@ def _check_batch_artifacts(
             raise ValueError(f"{key} must be a nonnegative task count")
         if task_count is not None and passed > task_count:
             raise ValueError(f"{key} exceeds the {task_count} recorded tasks")
+        if task_count is not None and not certain_passes <= passed <= task_count - certain_failures:
+            raise ValueError(f"{key} contradicts the recorded trial verdicts")
         print(f"   ✅ {summary.name}: {key}")
     except (OSError, ValueError) as error:
         print(f"   ❌ {summary}: {error}")

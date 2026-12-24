@@ -216,6 +216,31 @@ def test_summary_rejects_impossible_pass_counts(tmp_path, monkeypatch, value):
     assert _run_cli(tmp_path, monkeypatch, "ce-runner", produce, trials=2) == 1
 
 
+@pytest.mark.parametrize(
+    ("entries", "count", "expected"),
+    [
+        ([{"passed": True}, {"passed": False}], 1, 1),
+        ([{"passed": True}, {"passed": True, "error": "timeout"}], 1, 1),
+        ([{"passed": True}, {"passed": True}], 0, 1),
+        ([{"passed": True}, {}], 1, 0),
+        ([{"passed": True}, {"passed": None}], 0, 0),
+        ([{"passed": False}, {}], 0, 0),
+    ],
+)
+def test_summary_respects_trial_verdicts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    entries: list[dict],
+    count: int,
+    expected: int,
+) -> None:
+    def produce(command: str) -> None:
+        rows = [{"task_id": "T001", "trials": entries}]
+        _write_batch(tmp_path / "traces" / "batch", rows, {"pass_hat_2": count})
+
+    assert _run_cli(tmp_path, monkeypatch, "ce-runner", produce, trials=2) == expected
+
+
 def test_summary_count_includes_extra_native_tasks(tmp_path, monkeypatch):
     def produce(command):
         rows = [{"task_id": task, "trials": [{}]} for task in ("T001", "T001_extra")]
