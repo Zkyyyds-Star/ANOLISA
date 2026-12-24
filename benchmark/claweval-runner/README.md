@@ -1028,6 +1028,10 @@ failed trials, and rounds the total to two decimal places. A mismatch
 stops export before any files are written. Otherwise, the verified total
 appears in `report.json` as `summary.total_time_s`.
 
+Give every task in `batch_results.json` a unique, nonblank string
+`task_id`. Both summary tools check IDs before replacing a report.
+A blank task cell in the exported CSV continues the previous task.
+
 Both summary tools reject repeated JSON fields in batch results before
 writing output. The analyzer checks the batch summary too. Keep one value
 per field so a second pass flag cannot silently replace a failure.

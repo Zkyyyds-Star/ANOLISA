@@ -368,6 +368,16 @@ def test_invalid_batch_containers_preserve_previous_summary(
     _expect_rejected_archive(entrypoint, trace, tmp_path, monkeypatch, batch, field)
 
 
+@pytest.mark.parametrize("identity", [{}, {"task_id": None}, {"task_id": 1}, {"task_id": " \t"}])
+def test_unidentified_tasks_cannot_replace_a_summary(
+    entrypoint: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, identity: dict
+) -> None:
+    trace = tmp_path / "batch"
+    trace.mkdir()
+    task = {**identity, "avg_passed": True, "trials": [{"passed": True}]}
+    _expect_rejected_archive(entrypoint, trace, tmp_path, monkeypatch, [task], "task_id")
+
+
 def _expect_rejected_archive(
     entrypoint: ModuleType,
     trace: Path,
@@ -406,10 +416,10 @@ def test_archive_keeps_unknown_and_boolean_pass_flags(
     entrypoint: ModuleType,
 ) -> None:
     data = [
-        {"trials": [{}]},
-        {"avg_passed": None, "trials": [{"passed": None}]},
-        {"avg_passed": False, "trials": [{"passed": False}]},
-        {"avg_passed": True, "trials": [{"passed": True}]},
+        {"task_id": "a", "trials": [{}]},
+        {"task_id": "b", "avg_passed": None, "trials": [{"passed": None}]},
+        {"task_id": "c", "avg_passed": False, "trials": [{"passed": False}]},
+        {"task_id": "d", "avg_passed": True, "trials": [{"passed": True}]},
     ]
     entrypoint.validate_pass_flags(data)
     assert entrypoint.count_passed_tasks(data) == 1
@@ -572,7 +582,7 @@ def test_load_reports_collects_only_valid_sources(
 @pytest.mark.parametrize("error", [None, "", "timeout"])
 def test_batch_error_markers_keep_recorded_meaning(entrypoint, error):
     trial = {"error": error, "passed": True}
-    task = {"error": error, "avg_passed": True, "trials": [trial]}
+    task = {"task_id": "T001", "error": error, "avg_passed": True, "trials": [trial]}
     entrypoint.validate_pass_flags([task])
     assert entrypoint.count_passed_tasks([task]) == int(not error)
     assert entrypoint.count_passed_trials([trial]) == int(not error)
