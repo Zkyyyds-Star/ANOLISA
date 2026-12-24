@@ -279,7 +279,8 @@ def load_reports(report_dir: str) -> dict:
 
 
 def _check_runner_means(
-    summary: dict, groups: list, min_passes: int, max_passes: int, attempts: int
+    summary: dict, groups: list, min_passes: int, max_passes: int, attempts: int,
+    *, counts_known: bool,
 ) -> None:
     """Check the recorded rate against known trials even in a partial archive."""
     # Older and native archives can use different score denominators.
@@ -295,7 +296,7 @@ def _check_runner_means(
     ):
         raise ValueError("mean_pass_at_1 disagrees with batch_results.json")
 
-    if min_passes != max_passes or "avg_score" not in summary:
+    if not counts_known or "avg_score" not in summary:
         return
     # Match batch_runner's sequential addition in result order. Using
     # sum() across tasks can change the last digit after rounding.
@@ -386,15 +387,30 @@ def checked_batch_summary(path: Path, data: list) -> tuple[bytes | None, float |
             sum(not t.get("error") and t.get("passed") is not False for t in group)
             for group in groups
         ]
-        check(
-            f"pass_at_{k}",
-            sum(n > 0 for n in minimum),
-            sum(n > 0 for n in maximum) + missing,
-        )
-        check(f"pass_hat_{k}", minimum.count(k), maximum.count(k) + missing)
-        if groups:
+        any_key, all_key = f"pass_at_{k}", f"pass_hat_{k}"
+        any_low = sum(n > 0 for n in minimum)
+        any_high = sum(n > 0 for n in maximum) + missing
+        all_low, all_high = minimum.count(k), maximum.count(k) + missing
+        check(any_key, any_low, any_high)
+        check(all_key, all_low, all_high)
+
+        # Each task passing all k trials also passes at least one. The
+        # remaining successful tasks contribute between 1 and k-1 passes.
+        if any_key in summary:
+            any_low = any_high = summary[any_key]
+        if all_key in summary:
+            all_low = all_high = summary[all_key]
+        if all_low > any_high or (k == 1 and any_low > all_high):
+            raise ValueError(f"{all_key} disagrees with {any_key}")
+
+        if data:
+            known, possible = sum(minimum), sum(maximum) + missing * k
+            low = max(known, max(any_low, all_low) + (k - 1) * all_low)
+            high = min(possible, (k - 1) * any_high + min(all_high, any_high))
+            if low > high:
+                raise ValueError(f"{any_key} and {all_key} disagree with recorded passes")
             _check_runner_means(
-                summary, groups, sum(minimum), sum(maximum) + missing * k, len(data) * k
+                summary, groups, low, high, len(data) * k, counts_known=known == possible
             )
         if groups and len(groups) == len(data):
             verified_time = _check_runner_wall_time(summary, groups)

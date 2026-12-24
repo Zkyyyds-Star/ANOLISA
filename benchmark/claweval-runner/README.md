@@ -1013,6 +1013,11 @@ toward `pass_at_2`. With one failure and one unknown, it cannot count
 toward `pass_hat_2`. An errored trial counts as an attempt but cannot
 pass, even if it retains a positive verdict.
 
+The counters must also agree with each other. For example, a task with
+two trials that contributes to `pass_at_2` but not `pass_hat_2` has exactly
+one pass. Its contribution to the mean is 0.5 even if both trial verdicts
+are missing.
+
 If the summary includes `mean_pass_at_1` and the pass counts and trial
 scores are known, the script checks `avg_score` by averaging each task's
 mean score over its valid trials. This catches retries that change

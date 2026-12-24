@@ -599,6 +599,32 @@ class TestReportCsvNewlines(unittest.TestCase):
                 (self.run_output / summary.name).read_bytes(), summary.read_bytes()
             )
 
+    def test_analyzer_checks_linked_pass_counts(self) -> None:
+        batch = [{"task_id": "A", "trials": [{}, {}]}]
+        self.input_file.write_text(json.dumps(batch), encoding="utf-8")
+        summary = self.trace_dir / "batch_summary.json"
+        args = ("-t", str(self.trace_dir), "-o", str(self.output_base))
+        self.run_output.mkdir(parents=True)
+        previous = self.run_output / "report.json"
+        previous.write_bytes(b"previous")
+        for counts in (
+            {"pass_at_2": 0, "pass_hat_2": 1},
+            {"pass_at_2": 1, "pass_hat_2": 0, "mean_pass_at_1": 1.0},
+            {"pass_hat_2": 1, "mean_pass_at_1": 0.5},
+            {"pass_at_2": 0, "mean_pass_at_1": 0.5},
+        ):
+            with self.subTest(counts=counts):
+                metrics = {"trials_per_task": 2, **counts}
+                summary.write_text(json.dumps(metrics), encoding="utf-8")
+                result = self.run_cli("analyze.py", *args, expected_returncode=1)
+                self.assertIn(b"pass_", result.stderr)
+                self.assertEqual(previous.read_bytes(), b"previous")
+
+        metrics = {"trials_per_task": 2, "pass_at_2": 1, "pass_hat_2": 0, "mean_pass_at_1": 0.5}
+        summary.write_text(json.dumps(metrics), encoding="utf-8")
+        self.run_cli("analyze.py", *args)
+        self.assertEqual((self.run_output / summary.name).read_bytes(), summary.read_bytes())
+
     def test_empty_worker_does_not_hide_known_counts(self) -> None:
         data = json.loads(self.input_file.read_bytes())
         data[0]["trials"][1]["error"] = "timeout"
