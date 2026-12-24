@@ -177,10 +177,21 @@ def trace_totals(path: Path) -> dict:
         "end_total": [],
     }
     readable = True
+    missing = object()
+    trace_id = missing
     for rec in _iter_jsonl_records(path):
         if rec is None:
             readable = False
             continue
+        # Older events can omit the ID. Keep counting for diagnosis after
+        # a conflict, but never certify a mixture of different trials.
+        if "trace_id" in rec:
+            if trace_id is missing:
+                trace_id = rec["trace_id"]
+            elif trace_id != rec["trace_id"]:
+                if readable:
+                    print(f"{path}: conflicting trace_id values", file=sys.stderr)
+                readable = False
         t = rec.get("type")
         if t == "message":
             msg = rec.get("message")

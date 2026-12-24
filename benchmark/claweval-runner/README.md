@@ -897,6 +897,10 @@ If a trace contains several `trace_end` records, the audit checks every
 supplied count. Repeating a correct count is harmless. A later record
 cannot hide an invalid count or a mismatch with the message totals.
 
+A trial also receives `insufficient_evidence` if events in the trace
+declare different `trace_id` values, even when the token totals agree.
+Legacy events may omit the ID.
+
 For `scripts/compare_session_trace_tokens.py --csv`, choose a separate output
 file. If the destination is a selected session or trace, even through a hard
 link or symlink, the command exits with an error and preserves the input.

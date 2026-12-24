@@ -49,6 +49,30 @@ def _record(reader: str, text: str = "response") -> dict[str, Any]:
     }
 
 
+@pytest.mark.parametrize("conflict", ["message", "trace_end", "grading_result", None])
+def test_mixed_trace_identity_cannot_certify_usage(
+    tmp_path: Path, conflict: str | None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "trial.jsonl"
+    records = [
+        {"type": "trace_start", "trace_id": "A"},
+        _record("trace_totals"),
+        {"type": "trace_end", "total_tokens": 5},
+        {"type": "grading_result"},
+        {"type": "trace_end", "trace_id": "A", "total_tokens": 5},
+    ]
+    for record in records:
+        if record["type"] == conflict:
+            record["trace_id"] = "B"
+            break
+    path.write_text("\n".join(map(json.dumps, records)), encoding="utf-8")
+    result = MODULE.trace_totals(path)
+    assert result["has_usage_evidence"] is (conflict is None)
+    assert (result["input"], result["output"]) == (3, 2)
+    if conflict:
+        assert "trace_id" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("reader", ["session_totals", "trace_totals"])
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
 def test_counter_golden_values_and_tolerant_lines(
