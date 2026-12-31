@@ -526,6 +526,41 @@ def test_evaluate_reports_wholly_ungraded_batches(
         assert str(saved) in result.output
 
 
+@pytest.mark.parametrize(
+    ("submitted", "status"),
+    [
+        (["i2", "i1"], 0),
+        (["i1", "other"], 1),
+        (["i1"], 1),
+        (["i1", "i2", "skipped"], 1),
+        (["i1", "i2", "i1"], 1),
+        (["i1", ["i2"]], 1),
+        ("i1", 1),
+        (None, 1),
+    ],
+)
+def test_evaluate_checks_returned_submission_ids(
+    tmp_path: Path, mocker: MockerFixture, submitted: object, status: int
+) -> None:
+    source = tmp_path / "preds.json"
+    rows = [_PRED_I1, _PRED_I2, dict(_PRED_I1, instance_id="skipped", model_patch=" ")]
+    source.write_text(json.dumps(rows), encoding="utf-8")
+    report = tmp_path / "evaluate/cosh.batch.json"
+    report.parent.mkdir()
+    original = json.dumps({"submitted_ids": submitted, "resolved_ids": ["i1"]}).encode()
+    report.write_bytes(original)
+    backend = mocker.patch("swebench.run_evaluation", return_value=Path(report.name))
+
+    result = CliRunner().invoke(app, ["evaluate", "-p", str(source), "-o", str(tmp_path), "--run-id", "batch"])
+
+    assert backend.call_args.kwargs["instance_ids"] == ["i1", "i2"]
+    assert result.exit_code == status, result.exception
+    assert report.read_bytes() == original
+    if status:
+        assert "submitted_ids" in result.output
+        assert str(report) in result.output
+
+
 def test_run_evaluation_handles_swebench_error(tmp_path: Path, mocker: MockerFixture) -> None:
     """Verify run_evaluation handles swebench exceptions gracefully."""
     preds_file = tmp_path / "preds.json"

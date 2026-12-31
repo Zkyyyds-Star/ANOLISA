@@ -847,6 +847,12 @@ a reused workspace, and resolves `plugins.load.paths` entry files, direct
 `evaluate` wraps the official SWE-bench evaluation flow. It reads `preds.json`
 and evaluates only instances with non-empty `model_patch` values.
 
+When the returned report includes `submitted_ids`, it must list each
+submitted instance exactly once, in any order. A missing, extra or repeated
+ID makes `evaluate` exit with status 1 and print the report path. Compare
+the list with the nonempty patches in this invocation. An unresolved patch
+still belongs in the list. A skipped blank patch does not.
+
 If the report returned by SWE-bench lists every submitted instance ID
 in `error_ids` and contains no verdicts, `evaluate` prints the report
 path and exits with status 1. Check the evaluation logs before retrying.

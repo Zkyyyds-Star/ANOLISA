@@ -1069,7 +1069,7 @@ def _run_evaluation(
 
 
 class EvaluationError(RuntimeError):
-    """SWE-bench could not grade any of the submitted patches."""
+    """SWE-bench returned no verdicts or a report for a different batch."""
 
 
 def _dispatch_evaluation(
@@ -1132,7 +1132,20 @@ def _dispatch_evaluation(
 def _check_evaluation_outcome(report: Path, instance_ids: list[str]) -> None:
     """Distinguish an ungraded batch from a valid zero-resolution score."""
     data = _read_saved_json(report, f"Cannot read SWE-bench report {report}.")
-    if not isinstance(data, dict) or data.get("resolved_ids") or data.get("unresolved_ids"):
+    if not isinstance(data, dict):
+        return
+    # The report filename identifies a model and run, but not the selected
+    # patches. Older harness reports can omit the explicit submission list.
+    if "submitted_ids" in data:
+        submitted = data["submitted_ids"]
+        if (
+            not isinstance(submitted, list)
+            or len(submitted) != len(instance_ids)
+            or not all(isinstance(case, str) for case in submitted)
+            or set(submitted) != set(instance_ids)
+        ):
+            raise EvaluationError(f"SWE-bench submitted_ids do not match the evaluated batch. Check {report}.")
+    if data.get("resolved_ids") or data.get("unresolved_ids"):
         return
     errors = data.get("error_ids")
     if not isinstance(errors, list) or not errors or not all(isinstance(case, str) for case in errors):
